@@ -31,3 +31,13 @@ settings.json
 draft/*
 src/experimental/*
 main_experimental/*
+
+# Agent issue tracker (local markdown tickets)
+.scratch/
+docs/agents
+
+finitesize_entropies/
+
+CLAUDE.md
+
+*.png
