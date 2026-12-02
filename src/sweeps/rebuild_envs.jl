@@ -116,15 +116,18 @@ function rebuild_envs!(left_envs::LEnvironments, right_envs::REnvironments,
 
             # The cheap 3-probe check only gates the decision; convergence is
             # always confirmed on the full site range, so it cannot be declared
-            # on a spread measured at three sites that happen to agree.
+            # on a spread measured at three sites that happen to agree. The
+            # confirmation contracts the STORED environments explicitly: the sweep
+            # profile is built from pre-truncation overlaps, exact only up to what
+            # `cutoff` discards, and that error is not bounded by `target_std`.
             if chi_converged && stdev < swp.target_std
-                std_full = if jj % swp.check_interval == 0
-                    last(history_std_full)
+                ov_full, std_full = overlap_envs(left_envs, right_envs)
+                if jj % swp.check_interval == 0
+                    # replace this sweep's profile-based entry rather than adding a second one
+                    history_ov_full[end], history_std_full[end] = ov_full, std_full
                 else
-                    ov_full, sf = have_profile ? (mean(profile), std(profile)) : overlap_envs(left_envs, right_envs)
                     push!(history_ov_full, ov_full)
-                    push!(history_std_full, sf)
-                    sf
+                    push!(history_std_full, std_full)
                 end
                 if std_full < swp.target_std
                     converged = true
