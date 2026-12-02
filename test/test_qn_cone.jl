@@ -59,3 +59,22 @@ end
     @test reduce(vcat, [fill(val(c, "Q"), n) for (c, n) in sp]) == kron_charges[perm]
     @test flux(ITransverse._qn_fuser(x, Index(sp, "F"))) == QN("Q", 0)
 end
+
+# Column-sweep cones (build_cols_cone / extend_cone!) with QNs: the time sites must carry the
+# fused QN space of b.iP, both when built and when the cone is extended.
+@testset "QN column cone, built and extended ($alg)" for alg in ("naiveRTM", "densitymatrix")
+    function zcone(qns)
+        s = siteind("S=1/2"; conserve_szparity=qns)
+        b = FoldtMPOBlocks(tMPOParams(IsingParams(1.0, 0.4, 0.0; phys_site=s); dt=0.1,
+                                      scheme=Murg(), nbeta=0, init_state=up_state))
+        truncp = (cutoff=1e-12, maxdim=64, direction=:right, alg)
+        swp = SweepParams(max_sweeps=8, quiet=true)
+        cc = build_cols_cone(b, 8, 2, 3; fold_op=vZ)
+        le, re = initialize_envs(cc; truncp...)
+        rebuild_envs!(le, re, cc; truncp..., swp)
+        extend_cone!(b, cc, le, re; fold_op=vZ, cone_slope=2, truncp...)
+        rebuild_envs!(le, re, cc; truncp..., swp)
+        return first(overlap_envs(le, re))
+    end
+    @test zcone(true) ≈ zcone(false) atol=1e-8
+end

@@ -18,6 +18,7 @@ makedocs(;
             "Truncation & Sweeps"  => "api/truncation.md",
             "Power Method"         => "api/power_method.md",
             "Light Cone"           => "api/lightcone.md",
+            "Column Sweeps"        => "api/sweeps.md",
             "Entropies"            => "api/entropies.md",
             "Contractions"         => "api/contractions.md",
             "TEBD"                 => "api/tebd.md",

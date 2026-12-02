@@ -138,8 +138,15 @@ function gen_orthogonalize!(M::MPS, center::Int)
         _gen_rightorth!(M, i)
     end
 
-    setleftlim!(M, 0)
-    setrightlim!(M, N + 1)
+    # Real tensors: Qᵀ = Q† so the centre is a genuine unitary orthocenter.
+    # Complex: leave limits unknown (see docstring).
+    if all(t -> eltype(t) <: Real, M)
+        setleftlim!(M, center - 1)
+        setrightlim!(M, center + 1)
+    else
+        setleftlim!(M, 0)
+        setrightlim!(M, N + 1)
+    end
 
     return M
 end

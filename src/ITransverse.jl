@@ -244,9 +244,47 @@ include("lightcone/run_cone.jl")
 
 export ConeParams, folded_tMPO_ext, init_cone, run_cone, resume_cone
 
-# include("lightcone/cone_envs/cone_columns.jl")
-# include("lightcone/cone_envs/extend_cone_envs.jl")
-# include("lightcone/cone_envs/shrink_cone.jl")
+# ── sweeps: column/environment RTM sweeps on a (light-cone) transverse network ──
+# ITensors backend. DevTransverse's plain-array backend (OptColumns, AllocEfficientTN)
+# builds on these types and adds methods to the generic functions.
+include("sweeps/lrprogressbar.jl")
+export BarStyle, KnightRider, Heatmap,
+       LRProgressBar, update_pbar!, set_info!, svset!, close!
+
+include("sweeps/columns.jl")
+export Columns, get_plateau, contract_cols, contract_cols_ratio
+
+include("sweeps/environments.jl")
+export AbstractEnvironments, LEnvironments, REnvironments,
+       update_env!,
+       overlap_at, overlap_mid, overlap_probe_sites,
+       overlap_envs_3sites, overlap_envs, overlaps_envs,
+       half_gen_renyi2, half_gen_svd_vn,
+       check_envs_consistent
+
+include("sweeps/initialize_envs.jl")
+export initialize_envs
+
+include("sweeps/sweep_params.jl")
+export SweepParams, is_stuck, value_settled
+
+include("sweeps/sweeps_envs.jl")
+export sweep_rebuild_envs!, sweep_rebuild_envs_twocol!, sweep_profile_value, profile_probe_stats
+
+include("sweeps/rebuild_envs.jl")
+export rebuild_envs!
+
+include("sweeps/rect_columns.jl")
+export build_cols_rect
+
+include("sweeps/cone/cone_columns.jl")
+export build_cols_cone, cone_col_lengths, plateau_op_site, check_op_in_plateau
+
+include("sweeps/cone/extend_cone_envs.jl")
+export extend_cone!, extend_cols!, extend_envs!
+
+include("sweeps/cone/shrink_cone.jl")
+export shrink_cone!, safe_chop_counts, env_bonddim
 
 include("tebd/tebd.jl")
 
