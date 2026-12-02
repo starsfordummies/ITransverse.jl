@@ -14,7 +14,7 @@ cone-only tools (`extend_cone!`, `shrink_cone!`) do not apply: to go to a larger
 build the network again.
 """
 function build_cols_rect(b, Nt::Int, L::Int; fold_op, fold_op2=nothing, op_site::Int=cld(L, 2))
-    L >= 3 || throw(ArgumentError("a rectangular network needs L >= 3 columns (got $L)"))
+    L >= 5 || throw(ArgumentError("a rectangular sweep network needs L >= 5 columns (got $L)"))
     last_op = op_site + (fold_op2 !== nothing)
     2 <= op_site && last_op <= L - 1 || throw(ArgumentError(
         "operator column(s) $(op_site):$(last_op) must be inner columns, i.e. within 2:$(L-1)"))
