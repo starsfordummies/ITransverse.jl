@@ -160,8 +160,13 @@ end
     a = random_itensor(ComplexF64, i, dag(prime(i)))
     @test_throws ErrorException ITransverse.ceigen(a, i)
     @test_throws ErrorException ITransverse.symm_oeig(a, i)
-    # symm_svd *is* implemented for QNs, see test_qn_symmetric.jl
-    @test ITransverse.symm_svd(a, i) isa ITensors.TruncSVD
+    # symm_svd *is* implemented for QNs, see test_qn_symmetric.jl. It factorizes the
+    # symmetric part of its input, so give it a (complex-)symmetric matrix: the random `a`
+    # would log a "not symmetric" @error and get averaged with its transpose.
+    as = ITransverse.symmetrize(a; check=false)
+    F = ITransverse.symm_svd(as, i)
+    @test F isa ITensors.TruncSVD
+    @test norm(F.U * F.S * F.V - as) / norm(as) < 1e-12
 
     # ... while the QN-capable paths still work on the same state
     @test length(diagonalize_rtm_symmetric(RR; bring_gen_can=false)) == length(RR) - 1
