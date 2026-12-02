@@ -49,6 +49,12 @@ function rebuild_envs!(left_envs::LEnvironments, right_envs::REnvironments,
         end
 
         push!(history_chi, max(maxlinkdim(left_envs), maxlinkdim(right_envs)))
+        # No iteration here, so nothing to converge: report how well the one-sided
+        # environments agree across bonds, on the same criterion as the sweeps.
+        ov, stdev = overlap_envs(left_envs, right_envs)
+        push!(history_ov, ov); push!(history_std, stdev)
+        push!(history_ov_full, ov); push!(history_std_full, stdev)
+        converged = stdev < swp.target_std
         # init: a one-site environment (cone edge of length 1) has no bond, hence no entropy
         maxlentropies = [maximum(vn_entanglement_entropy(e); init=0.0) for e in left_envs]
         maxrentropies = [maximum(vn_entanglement_entropy(e); init=0.0) for e in right_envs]

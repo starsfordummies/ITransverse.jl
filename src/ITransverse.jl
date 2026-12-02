@@ -274,6 +274,9 @@ export sweep_rebuild_envs!, sweep_rebuild_envs_twocol!, sweep_profile_value, pro
 include("sweeps/rebuild_envs.jl")
 export rebuild_envs!
 
+include("sweeps/rect_columns.jl")
+export build_cols_rect
+
 include("sweeps/cone/cone_columns.jl")
 export build_cols_cone, cone_col_lengths, plateau_op_site, check_op_in_plateau
 

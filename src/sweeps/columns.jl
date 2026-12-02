@@ -113,45 +113,18 @@ end
 
 
 """ Given a Columns struct,
-performs the exact (up to maxdim) contraction from the edges towawrds the center, without using environments
-
-Both halves truncate with `alg` (default `"densitymatrix"`). They call different
-routines only because they travel in opposite directions: the left half absorbs
-each column from the right, so the tMPO's *primed* site index is the one facing
-the accumulated MPS and `tapplys` (which swapprimes the MPO before contracting)
-is the correct application; the right half absorbs from the left and uses the
-plain `tapply`. Getting this backwards silently contracts the wrong leg.
-
-The left half used to accumulate with `applyns(...; truncate=true)`, i.e.
-contract exactly and then `truncate!` the product. That made the two halves
-inconsistent -- one naive, one density-matrix -- so a disagreement between them
-could not be read as a truncation effect. """
+performs the simple contraction from the edges towards the center, without using environments
+"""
 function contract_cols(cc::Columns; cutoff=1e-12, maxdim=512, alg="densitymatrix")
-
-    NN = length(cc)
-
-    ll = cc[1]
-
-    prog_l = Progress(div(NN,2)-1; dt=10, desc="contract_cols →", showspeed=true)
-    for jj = 2:div(NN,2)
-        ll, _ = tapplys(cc[jj], ll; alg, cutoff, maxdim)
-        next!(prog_l; showvalues=[(:maxdim_ll, maxlinkdim(ll))])
-    end
-
-    rr = cc[end]
-
-    prog_r = Progress(NN-1-div(NN,2); dt=10, desc="contract_cols ←", showspeed=true)
-    for jj = NN-1:-1:div(NN,2)+1
-        rr, _ = tapply(cc[jj], rr; alg, cutoff, maxdim)
-        next!(prog_r; showvalues=[(:maxdim_rr, maxlinkdim(rr))])
-    end
-
-    @info "χmax = $(maxlinkdim(ll)), $(maxlinkdim(rr)))"
-    overlap_noconj(ll,rr)
+    # left half absorbs cc[2:div(NN,2)], i.e. the first div(NN,2)-1 inner columns
+    val, chi = contract_tn_transverse(cc.ledge, cc.cols, cc.redge; cutoff, maxdim, alg,
+                                      Nhalf=div(length(cc), 2) - 1)
+    @info "χmax = $(chi)"
+    return val
 end
 
 
-""" Sweepless contraction returning `<op>` as the RATIO `<L|op|R> / <L|1|R>`,
+""" Sweepless contraction returning `<op>` as the ratio `<L|op|R> / <L|1|R>`,
 both evaluated on the same truncated boundaries.
 
 `contract_cols` returns the folded network value directly, which is right only
@@ -176,19 +149,10 @@ function contract_cols_ratio(cc::Columns, b::FoldtMPOBlocks;
     NN = length(cc)
     2 < op_site < NN || throw(ArgumentError("op_site=$op_site outside 3:$(NN-1)"))
 
-    ll = cc[1]
-    prog_l = Progress(op_site-2; dt=10, desc="contract_cols_ratio →", showspeed=true)
-    for jj = 2:op_site-1
-        ll, _ = tapplys(cc[jj], ll; alg, cutoff, maxdim)
-        next!(prog_l; showvalues=[(:maxdim_ll, maxlinkdim(ll))])
-    end
-
-    rr = cc[end]
-    prog_r = Progress(NN-1-op_site; dt=10, desc="contract_cols_ratio ←", showspeed=true)
-    for jj = NN-1:-1:op_site+1
-        rr, _ = tapply(cc[jj], rr; alg, cutoff, maxdim)
-        next!(prog_r; showvalues=[(:maxdim_rr, maxlinkdim(rr))])
-    end
+    # every inner column but the operator one (logical op_site = cols[op_site-1]),
+    # which `expval_LR` rebuilds below from the boundaries' own time sites
+    bulk = vcat(cc.cols[1:op_site-2], cc.cols[op_site:end])
+    ll, rr = contract_halves(cc.ledge, bulk, cc.redge; cutoff, maxdim, alg, Nhalf=op_site-2)
 
     num = expval_LR(ll, rr, fold_op, b)
     den = expval_LR(ll, rr, vectorized_identity(length(fold_op)), b)

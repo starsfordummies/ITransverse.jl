@@ -38,3 +38,12 @@ shrink_cone!
 safe_chop_counts
 ```
 
+
+## Rectangular networks
+
+A finite open chain: all columns full height. The sweeps work on it unchanged; the
+light-cone extension and trimming above do not apply.
+
+```@docs
+build_cols_rect
+```
