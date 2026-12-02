@@ -27,7 +27,10 @@ function build_cols_cone(b, clens::Vector{Int}; fold_op, fold_op2=nothing, op_si
 
     @info "Building cone columns"
 
-    ts = addtags(siteinds(dim(b.iP), maximum(clens); conserve_qns=false), "time")
+    check_cone_supported(b)
+
+    # Copies of b.iP: with QNs the time sites must carry its fused QN space.
+    ts = folded_time_sites(b, maximum(clens))
 
     # Trim outlier zero columns 
     start = findfirst(>(0), clens)
@@ -99,6 +102,16 @@ function build_cols_cone(b, clens::Vector{Int}; fold_op, fold_op2=nothing, op_si
 
     return Columns(ll, cols, rr)
 
+end
+
+function check_cone_supported(b)
+    b.tp.nbeta == 0 || throw(ArgumentError(
+        "light cones need nbeta == 0 (got nbeta = $(b.tp.nbeta)): imaginary-time " *
+        "extension is not implemented"))
+    is_product_boundary(b.rho0) || throw(ArgumentError(
+        "light cones need a product initial state: non-product boundaries (b.rho0 adds " *
+        "$(n_boundary_sites(b.rho0)) boundary site) are not supported for cones yet"))
+    return true
 end
 
 """ Column index of the operator: the centre of the plateau (the maximal-length

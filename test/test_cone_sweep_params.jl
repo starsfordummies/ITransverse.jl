@@ -74,3 +74,64 @@ end
     @test !value_settled([0.3, 0.3]; patience=3, tol=1e-3)                          # too short
     @test  SweepParams().target_dov == 5e-4 && SweepParams().dov_patience == 2   # on by default (1.12)
 end
+
+# Shared helper for the regression tests below: build, sweep, optionally extend, return <..>.
+function _cone_value(b, Nt, slope, midL; fold_op, fold_op2=nothing, extend_by=0,
+                     truncp=(cutoff=1e-12, maxdim=64, direction=:right, alg="naiveRTM"))
+    swp = SweepParams(max_sweeps=8, quiet=true)
+    cc = build_cols_cone(b, Nt, slope, midL; fold_op, fold_op2)
+    le, re = initialize_envs(cc; truncp...)
+    rebuild_envs!(le, re, cc; truncp..., swp)
+    for _ in 1:extend_by
+        extend_cone!(b, cc, le, re; fold_op, fold_op2, cone_slope=slope, truncp...)
+        rebuild_envs!(le, re, cc; truncp..., swp)
+    end
+    return first(overlap_envs(le, re))
+end
+
+@testset "pair operator survives extension" begin
+    # extend_cone! used to rebuild the op_site+1 column with the identity, turning
+    # <Z_i Z_{i+1}> into <Z_i>. Extended cone must equal the one built at full size.
+    b  = FoldtMPOBlocks(ising_tp(integrable=false))
+    fz = [1,0,0,-1]
+    zz_ext = _cone_value(b, 8, 2, 3; fold_op=fz, fold_op2=fz, extend_by=1)
+    zz_dir = _cone_value(b, 10, 2, 3; fold_op=fz, fold_op2=fz)
+    z_dir  = _cone_value(b, 10, 2, 3; fold_op=fz)
+    @test zz_ext ≈ zz_dir atol=1e-10
+    @test abs(zz_ext - z_dir) > 1e-2
+end
+
+@testset "extension of a d=3 (Potts) cone" begin
+    # the identity cap of the rebuilt plateau columns used to be hard-coded to d=2
+    tp = tMPOParams(PottsParams(1.0, 0.5; coupling=:tau); dt=0.1, nbeta=0, scheme=Murg(),
+                    init_state=ComplexF64[0,0,1])
+    b  = FoldtMPOBlocks(tp)
+    P3 = vec(ComplexF64[0 0 0; 0 0 0; 0 0 1])
+    @test _cone_value(b, 6, 2, 3; fold_op=P3, extend_by=1) ≈ _cone_value(b, 8, 2, 3; fold_op=P3) atol=1e-10
+end
+
+@testset "cones reject imaginary time" begin
+    b = FoldtMPOBlocks(tMPOParams(IsingParams(1.0, 0.4, 0.0); dt=0.1, scheme=Murg(), nbeta=2,
+                                  init_state=[1,0]))
+    @test_throws ArgumentError build_cols_cone(b, 12, 2, 3; fold_op=[1,0,0,-1])
+end
+
+@testset "densitymatrix rebuild is not naive" begin
+    # rebuild_envs!(alg="densitymatrix") used to drop `alg` and run the naive apply
+    b  = FoldtMPOBlocks(ising_tp(integrable=false))
+    cc = build_cols_cone(b, 12, 1, 3; fold_op=[1,0,0,-1])
+    ev(alg) = begin
+        le, re = initialize_envs(cc; cutoff=1e-12, maxdim=64)
+        rebuild_envs!(le, re, cc; cutoff=1e-12, maxdim=4, alg)   # slope 1: length-1 edge env
+        first(overlap_envs(le, re))
+    end
+    @test abs(ev("densitymatrix") - ev("naive")) > 1e-5
+end
+
+@testset "cones reject a non-product initial state" begin
+    mp = IsingParams(1.0, 0.7, 0.0)
+    sp = addtags(sim(mp.phys_site), "Site"); il = Index(2, "il"); ir = Index(2, "ir")
+    bl = ITransverse.boundary_tensor(random_itensor(ComplexF64, sp, il, ir); phys=sp, left=il, right=ir)
+    b  = FoldtMPOBlocks(tMPOParams(mp; dt=0.1, scheme=Murg(), nbeta=0, init_state=bl))
+    @test_throws ArgumentError build_cols_cone(b, 8, 2, 3; fold_op=[1,0,0,-1])
+end

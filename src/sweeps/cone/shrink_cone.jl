@@ -133,10 +133,12 @@ function shrink_cone!(cc::Columns, left_envs::LEnvironments, right_envs::REnviro
         return
     end
 
-    # Each side keeps its boundary MPS plus the columns that survive; leave at
-    # least 3 columns standing so the sweeps still have an interior to work on.
-    if NN - chop_left - chop_right < 3
-        @warn "Refusing to trim $(chop_left)+$(chop_right) of $(NN) columns: fewer than 3 would remain"
+    # Each side keeps its boundary MPS plus the columns that survive. Leave at least
+    # 5 columns standing: the convergence checks need two paired interior bonds
+    # (`overlap_probe_sites` throws with 3 columns; with 4 the single overlap
+    # sample gives std = NaN, which can neither converge nor be flagged stuck).
+    if NN - chop_left - chop_right < 5
+        @warn "Refusing to trim $(chop_left)+$(chop_right) of $(NN) columns: fewer than 5 would remain"
         return
     end
 

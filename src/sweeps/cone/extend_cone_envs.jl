@@ -1,7 +1,7 @@
 function extend_cone!(b, cc::Columns, left_envs, right_envs;
-    fold_op, cone_slope::Int=1, op_site::Union{Int,Nothing}=nothing, truncp...)
+    fold_op, fold_op2=nothing, cone_slope::Int=1, op_site::Union{Int,Nothing}=nothing, truncp...)
 
-    start_center, end_center = extend_cols!(b, cc, fold_op, cone_slope; op_site)
+    start_center, end_center = extend_cols!(b, cc, fold_op, cone_slope; fold_op2, op_site)
     extend_envs!(cc, left_envs, right_envs, start_center, end_center; truncp...)
 end
 
@@ -14,11 +14,15 @@ The center will include the operator site as well, assumed to sit at the center 
 the plateau (`plateau_op_site`, the same rule `build_cols_cone` uses). Pass
 `op_site` to override it — every plateau column other than that one is rebuilt
 with the identity, so a wrong `op_site` silently drops the operator.
+`fold_op2`, as in `build_cols_cone`, is the second operator of a pair on `op_site+1`.
 - the last column of the plateau with an extender column R which brings us back down.
 
 So overall we end up with 2 more columns.
 """
-function extend_cols!(b, cc::Columns, fold_op, vwidth; op_site::Union{Int,Nothing}=nothing)
+function extend_cols!(b, cc::Columns, fold_op, vwidth; fold_op2=nothing,
+                      op_site::Union{Int,Nothing}=nothing)
+
+    check_cone_supported(b)
 
     lcols = length.(collect(cc))
     Nt = maximum(lcols)
@@ -27,28 +31,31 @@ function extend_cols!(b, cc::Columns, fold_op, vwidth; op_site::Union{Int,Nothin
     end_center   = findlast(==(Nt), lcols)
 
     op_site = something(op_site, plateau_op_site(lcols))
-    start_center < op_site < end_center || throw(ArgumentError(
-        "op_site=$op_site is not strictly inside the plateau $(start_center):$(end_center); " *
-        "the operator column would be overwritten with the identity"))
+    last_op = op_site + (fold_op2 !== nothing)
+    start_center < op_site && last_op < end_center || throw(ArgumentError(
+        "operator column(s) $(op_site):$(last_op) not strictly inside the plateau " *
+        "$(start_center):$(end_center); they would be overwritten with the identity"))
 
-    @debug "Plateau at $(start_center)-$(end_center), Operator on site $(op_site)"
+    @debug "Plateau at $(start_center)-$(end_center), Operator on site(s) $(op_site):$(last_op)"
 
-    # Extend timesites by vwidth 
-    #first_col = max(start_center,2)
+    # Extend timesites by vwidth: reuse the existing ones (the new columns must share
+    # them with their neighbours) and append copies of b.iP, which keep its QN space.
     ts = vcat(siteinds(cc[start_center], plev=0)...)
     curr_t = length(ts)
     for jj = 1:vwidth
-        push!(ts, Index(dim(ts[end]), tags="Site,n=$(curr_t+jj),time"))
+        push!(ts, sim(b.iP; tags="Site,time,t=$(curr_t+jj)"))
     end
 
     newL = folded_tMPO_ext(b, ts; LR=:left, n_ext=vwidth)
-    newC_op = folded_tMPO(b, ts; fold_op = fold_op)
-    newC_id = folded_tMPO(b, ts; fold_op = [1,0,0,1])
+    newC_op = folded_tMPO(b, ts; fold_op)
+    newC_op2 = fold_op2 === nothing ? nothing : folded_tMPO(b, ts; fold_op=fold_op2)
+    newC_id = folded_tMPO(b, ts)   # default top: the identity of the right dimension
     newR = folded_tMPO_ext(b, ts; LR=:right, n_ext=vwidth)
 
-    # Replace mid columns with longer ones 
-    for jj = start_center+1:end_center-1 # +1 ? 2?
-       cc[jj] = jj == op_site ? newC_op : newC_id
+    # Replace mid columns with longer ones
+    for jj = start_center+1:end_center-1
+        cc[jj] = jj == op_site ? newC_op :
+                 jj == op_site + 1 && newC_op2 !== nothing ? newC_op2 : newC_id
     end
 
     # Insert extending cols at the edge of the center 

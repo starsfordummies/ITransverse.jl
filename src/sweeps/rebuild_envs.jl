@@ -38,7 +38,7 @@ function rebuild_envs!(left_envs::LEnvironments, right_envs::REnvironments,
 
     if alg == "densitymatrix" || alg == "naive"
     #@info "using alg $(alg), no sweeps required"
-        le, re = initialize_envs(cc; kwargs...)
+        le, re = initialize_envs(cc; init_alg=alg, kwargs...)
         for i in eachindex(left_envs)
             left_envs.envs[i]      = le.envs[i]
             left_envs.log_norms[i] = le.log_norms[i]
@@ -49,8 +49,9 @@ function rebuild_envs!(left_envs::LEnvironments, right_envs::REnvironments,
         end
 
         push!(history_chi, max(maxlinkdim(left_envs), maxlinkdim(right_envs)))
-        maxlentropies = maximum.(vn_entanglement_entropy.(left_envs))
-        maxrentropies = maximum.(vn_entanglement_entropy.(right_envs))
+        # init: a one-site environment (cone edge of length 1) has no bond, hence no entropy
+        maxlentropies = [maximum(vn_entanglement_entropy(e); init=0.0) for e in left_envs]
+        maxrentropies = [maximum(vn_entanglement_entropy(e); init=0.0) for e in right_envs]
 
     else 
 
@@ -93,7 +94,9 @@ function rebuild_envs!(left_envs::LEnvironments, right_envs::REnvironments,
                 push!(history_ov_full, ov_full)
                 push!(history_std_full, std_full)
             end
-            std_stuck = is_stuck(history_std; patience=swp.stuck_patience)
+            # Not during the mandatory two-column growth sweeps: a non-decreasing std
+            # is expected there while chi is still growing (see `is_stuck`).
+            std_stuck = jj > swp.twoc_sweeps && is_stuck(history_std; patience=swp.stuck_patience)
 
             showvalues = [:sweep => jj+1,
                 :twocol => jj+1 <= swp.twoc_sweeps,
